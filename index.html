@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AirDemo Setup Guide — CrowPanel Air Quality Display</title>
+<meta name="description" content="Step-by-step guide: show live air quality on a CrowPanel Advance 3.5&quot; ESP32-S3 display. From a fresh Mac to a working device in 6 steps.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    /* palette lifted from the sketch itself */
+    --panel:#101725;        /* 0x101725 — the detail panel color in FlatMap */
+    --panel-edge:#2A3550;   /* 0x2A3550 — its border */
+    --city:#7FC8FF;         /* 0x7FC8FF — the city-name blue */
+    --paper:#F2F5F8;
+    --card:#FFFFFF;
+    --ink:#17222D;
+    --muted:#5A6B7A;
+    --line:#DDE5EC;
+    --teal:#0E8C9C;
+    /* AQI scale — functional color, used only where it means AQI */
+    --aqi-good:#18B44A; --aqi-mod:#E8B90C; --aqi-usg:#F07818;
+    --aqi-bad:#DE2B2B; --aqi-vbad:#8C2FBE;
+    --radius:14px;
+    --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;background:var(--paper);color:var(--ink);
+    font:400 17px/1.65 "Atkinson Hyperlegible",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3{font-family:"Space Grotesk",sans-serif;line-height:1.15;letter-spacing:-0.01em}
+  a{color:var(--teal)}
+  code{font-family:var(--mono);font-size:.86em;background:#E7EEF3;border-radius:5px;padding:.12em .4em}
+  .wrap{max-width:880px;margin:0 auto;padding:0 22px}
+
+  /* ---------- header / hero ---------- */
+  header{background:var(--panel);color:#E8EEF5;padding:52px 0 64px;border-bottom:6px solid var(--panel-edge)}
+  .kicker{font-family:var(--mono);font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--city);margin:0 0 14px}
+  header h1{font-size:clamp(30px,5.4vw,50px);margin:0 0 14px;color:#fff}
+  header p.lede{max-width:560px;font-size:18px;color:#B9C6D4;margin:0}
+  .hero{display:flex;gap:44px;align-items:center;flex-wrap:wrap}
+  .hero-text{flex:1 1 340px;min-width:280px}
+
+  /* the CrowPanel mock — the page's signature */
+  .device{flex:0 1 330px;min-width:270px}
+  .bezel{background:#05080D;border:3px solid #26313F;border-radius:16px;padding:14px;box-shadow:0 22px 44px rgba(0,0,0,.45)}
+  .screen{background:#000;border-radius:6px;aspect-ratio:3/2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;overflow:hidden}
+  .scr-city{font-family:var(--mono);font-weight:600;color:var(--city);font-size:clamp(14px,2vw,17px);letter-spacing:.06em}
+  .scr-aqi{font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:clamp(64px,9vw,86px);line-height:1;color:var(--aqi-good);transition:color .8s}
+  .scr-word{font-family:var(--mono);font-size:clamp(12px,1.8vw,15px);color:var(--aqi-good);transition:color .8s}
+  .bezel-label{font-family:var(--mono);font-size:11px;color:#5E6E80;text-align:center;margin-top:10px;letter-spacing:.1em}
+  .facts{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px}
+  .fact{font-family:var(--mono);font-size:12.5px;color:#C4D2DF;border:1px solid var(--panel-edge);border-radius:999px;padding:6px 13px;background:rgba(42,53,80,.35)}
+
+  /* ---------- step nav ---------- */
+  nav.steps{position:sticky;top:0;z-index:5;background:rgba(242,245,248,.94);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+  nav.steps .wrap{display:flex;gap:4px;overflow-x:auto;padding-top:10px;padding-bottom:10px}
+  nav.steps a{font-family:var(--mono);font-size:12.5px;white-space:nowrap;text-decoration:none;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:6px 12px;background:#fff}
+  nav.steps a:hover{color:var(--teal);border-color:var(--teal)}
+
+  /* ---------- sections ---------- */
+  main{padding:52px 0 30px}
+  section.step{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:30px 30px 26px;margin:0 0 26px;scroll-margin-top:76px}
+  .step-head{display:flex;align-items:baseline;gap:16px;margin-bottom:10px}
+  .step-no{font-family:var(--mono);font-weight:600;font-size:14px;color:var(--teal);border:1.5px solid var(--teal);border-radius:8px;padding:3px 9px;flex:none}
+  section.step h2{margin:0;font-size:24px}
+  section.step h3{font-size:17px;margin:22px 0 8px}
+  .why{color:var(--muted);font-style:italic;margin-top:2px}
+  ol.todo{padding-left:22px;margin:14px 0}
+  ol.todo li{margin:9px 0}
+  ul.plain{padding-left:22px}
+  ul.plain li{margin:8px 0}
+
+  .callout{border-left:4px solid var(--aqi-usg);background:#FDF4E9;border-radius:0 10px 10px 0;padding:13px 17px;margin:16px 0;font-size:15.5px}
+  .callout.info{border-left-color:var(--city);background:#EDF5FC}
+  .callout strong:first-child{display:block;margin-bottom:3px}
+
+  table{border-collapse:collapse;width:100%;margin:14px 0;font-size:15.5px}
+  th,td{border:1px solid var(--line);padding:9px 13px;text-align:left;vertical-align:top}
+  th{background:#EDF2F6;font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:14.5px}
+  tr:nth-child(even) td{background:#F8FAFC}
+
+  pre{background:var(--panel);color:#DCE6F2;border-radius:10px;padding:18px 20px;overflow-x:auto;font-family:var(--mono);font-size:13.5px;line-height:1.55;margin:14px 0}
+  pre .cm{color:#7C8BA3}pre .kw{color:#7FC8FF}pre .st{color:#9CE39C}pre .num{color:#F0C674}
+
+  .codebox{position:relative}
+  .copy-btn{position:absolute;top:10px;right:10px;font-family:var(--mono);font-size:12px;background:var(--panel-edge);color:#DCE6F2;border:1px solid #3C4A6E;border-radius:7px;padding:6px 12px;cursor:pointer}
+  .copy-btn:hover{background:#37456B}
+  .copy-btn:focus-visible{outline:2px solid var(--city);outline-offset:2px}
+
+  /* AQI legend chips */
+  .aqi-scale{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 4px}
+  .chip{font-family:var(--mono);font-size:12.5px;color:#fff;border-radius:7px;padding:5px 11px}
+
+  details{border:1px solid var(--line);border-radius:var(--radius);background:var(--card);margin:0 0 26px}
+  details summary{cursor:pointer;padding:20px 30px;font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:20px;list-style:none;display:flex;align-items:center;gap:14px}
+  details summary::-webkit-details-marker{display:none}
+  details summary::before{content:"+";font-family:var(--mono);color:var(--teal);font-size:22px;width:22px}
+  details[open] summary::before{content:"–"}
+  details .inner{padding:0 30px 26px}
+
+  footer{color:var(--muted);font-size:14px;text-align:center;padding:26px 0 44px}
+  @media (max-width:620px){
+    section.step{padding:22px 18px}
+    details summary{padding:16px 18px}
+    details .inner{padding:0 18px 20px}
+  }
+  @media (prefers-reduced-motion:reduce){ .scr-aqi,.scr-word{transition:none} }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap hero">
+    <div class="hero-text">
+      <p class="kicker">CrowPanel Advance 3.5&quot; &middot; ESP32-S3 &middot; Mac setup</p>
+      <h1>AirDemo Setup Guide</h1>
+      <p class="lede">Show the <strong>live air quality</strong> of any city on a little screen — starting from a brand-new Arduino IDE install, in six steps.</p>
+      <div class="facts">
+        <span class="fact">⏱ ~30 min first time</span>
+        <span class="fact">2 libraries</span>
+        <span class="fact">1 file of code</span>
+      </div>
+    </div>
+    <div class="device" aria-label="Illustration of the CrowPanel screen showing an AQI number">
+      <div class="bezel">
+        <div class="screen">
+          <span class="scr-city" id="demoCity">Yerevan</span>
+          <span class="scr-aqi" id="demoAqi">42</span>
+          <span class="scr-word" id="demoWord">Good</span>
+        </div>
+        <div class="bezel-label">CROWPANEL ADVANCE 3.5&quot; — what you'll build</div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<nav class="steps" aria-label="Steps">
+  <div class="wrap">
+    <a href="#s1">1 · IDE</a>
+    <a href="#s2">2 · ESP32 boards</a>
+    <a href="#s3">3 · Libraries</a>
+    <a href="#s4">4 · Board settings</a>
+    <a href="#s5">5 · The sketch</a>
+    <a href="#s6">6 · Upload</a>
+    <a href="#fix">Troubleshooting</a>
+    <a href="#code">Full code</a>
+  </div>
+</nav>
+
+<main class="wrap">
+
+  <section class="step" id="s0" style="border-left:4px solid var(--teal)">
+    <h2 style="font-size:20px;margin:0 0 8px">What you need</h2>
+    <ul class="plain" style="margin:0">
+      <li>A Mac and a <strong>CrowPanel Advance 3.5&quot;</strong> board</li>
+      <li>A USB-C <strong>data</strong> cable — many cables only charge and carry no data; this is the #1 source of mystery problems!</li>
+      <li>A <strong>2.4 GHz</strong> WiFi network and its password (the ESP32 can't see 5 GHz-only networks)</li>
+    </ul>
+  </section>
+
+  <section class="step" id="s1">
+    <div class="step-head"><span class="step-no">STEP 1</span><h2>Install the Arduino IDE</h2></div>
+    <ol class="todo">
+      <li>Download <strong>Arduino IDE</strong> for macOS from <a href="https://www.arduino.cc/en/software">arduino.cc/en/software</a>.</li>
+      <li>Open the downloaded file and drag <strong>Arduino IDE</strong> into <strong>Applications</strong>.</li>
+      <li>Open it. If macOS asks &ldquo;are you sure?&rdquo;, click <strong>Open</strong>.</li>
+    </ol>
+  </section>
+
+  <section class="step" id="s2">
+    <div class="step-head"><span class="step-no">STEP 2</span><h2>Install ESP32 board support</h2></div>
+    <p class="why">The CrowPanel has an ESP32-S3 chip inside, so the IDE needs to learn about ESP32 boards.</p>
+    <ol class="todo">
+      <li>Click the <strong>Boards Manager</strong> icon (second icon in the left sidebar).</li>
+      <li>Search for <code>esp32</code>.</li>
+      <li>Install <strong>&ldquo;esp32 by Espressif Systems&rdquo;</strong>.</li>
+      <li>Wait — this download is big (1–2&nbsp;GB with tools). Get a coffee. ☕</li>
+    </ol>
+    <div class="callout"><strong>⚠️ Watch out</strong> There is also a package called <em>&ldquo;Arduino ESP32 Boards&rdquo; by Arduino</em>. That one will NOT work for this board — install the one <strong>by Espressif Systems</strong>.</div>
+    <h3>If the search shows nothing</h3>
+    <ol class="todo">
+      <li>Open <strong>Arduino IDE → Settings…</strong> (or press <code>⌘ ,</code>).</li>
+      <li>In <strong>Additional boards manager URLs</strong>, paste:<br><code>https://espressif.github.io/arduino-esp32/package_esp32_index.json</code><br>(If other URLs are already there, add this on a new line — don't delete them.)</li>
+      <li>Click <strong>OK</strong>, reopen Boards Manager, and search <code>esp32</code> again.</li>
+    </ol>
+  </section>
+
+  <section class="step" id="s3">
+    <div class="step-head"><span class="step-no">STEP 3</span><h2>Install the two libraries</h2></div>
+    <p>Click the <strong>Library Manager</strong> icon (books icon in the left sidebar). Install:</p>
+    <ol class="todo">
+      <li><strong>LovyanGFX</strong> by lovyan03 — this draws things on the screen.</li>
+      <li><strong>ArduinoJson</strong> by Benoit Blanchon (version 7.x) — this reads the answer from the internet.</li>
+    </ol>
+    <div class="callout info"><strong>That's all!</strong> WiFi and internet libraries come built-in with the ESP32 package.</div>
+  </section>
+
+  <section class="step" id="s4">
+    <div class="step-head"><span class="step-no">STEP 4</span><h2>Board settings</h2></div>
+    <p>Plug in the board, then open the <strong>Tools</strong> menu and set:</p>
+    <table>
+      <tr><th>Setting</th><th>Value</th></tr>
+      <tr><td>Board</td><td>esp32 → <strong>ESP32S3 Dev Module</strong></td></tr>
+      <tr><td>USB CDC On Boot</td><td><strong>Enabled</strong></td></tr>
+      <tr><td>Flash Size</td><td><strong>16MB (128Mb)</strong></td></tr>
+      <tr><td>PSRAM</td><td><strong>OPI PSRAM</strong></td></tr>
+      <tr><td>Partition Scheme</td><td><strong>Huge APP (3MB No OTA/1MB SPIFFS)</strong></td></tr>
+      <tr><td>Port</td><td>the one that looks like <code>/dev/cu.usbmodem…</code></td></tr>
+    </table>
+    <p>Leave everything else at its default value.</p>
+    <div class="callout"><strong>No port showing?</strong> 99% of the time it's the cable — try another USB-C cable. If it still doesn't appear, the board may need the CH34x serial driver: search &ldquo;WCH CH34x macOS driver&rdquo;, install it, then allow it in <strong>System Settings → Privacy &amp; Security</strong>.</div>
+  </section>
+
+  <section class="step" id="s5">
+    <div class="step-head"><span class="step-no">STEP 5</span><h2>Create the sketch</h2></div>
+    <ol class="todo">
+      <li><strong>File → New Sketch</strong>, delete everything in the editor.</li>
+      <li>Paste the <a href="#code">full AirDemo code</a> (bottom of this page — there's a copy button).</li>
+      <li>Edit <strong>only the 5 marked lines</strong> near the top:</li>
+    </ol>
+<pre><span class="cm">// ============ EDIT THESE 5 LINES ============</span>
+<span class="kw">const char*</span> WIFI_SSID = <span class="st">"YourWiFiName"</span>;
+<span class="kw">const char*</span> WIFI_PASS = <span class="st">"YourWiFiPassword"</span>;
+<span class="kw">const char*</span> CITY = <span class="st">"Yerevan"</span>;
+<span class="kw">float</span> LATITUDE = <span class="num">40.18</span>, LONGITUDE = <span class="num">44.51</span>;
+<span class="kw">const int</span> REFRESH_MINUTES = <span class="num">10</span>;
+<span class="cm">// ============================================</span></pre>
+    <div class="callout info"><strong>Tip</strong> To find any city's latitude and longitude, right-click the spot in Google Maps — the numbers appear at the top of the menu.</div>
+    <ol class="todo" start="4"><li><strong>File → Save</strong>, name it <code>AirDemo</code>.</li></ol>
+  </section>
+
+  <section class="step" id="s6">
+    <div class="step-head"><span class="step-no">STEP 6</span><h2>Upload!</h2></div>
+    <ol class="todo">
+      <li>Click the <strong>→ (Upload)</strong> button.</li>
+      <li>First compile takes a few minutes — that's normal. Later ones are fast.</li>
+      <li>When it says <strong>&ldquo;Done uploading&rdquo;</strong>, look at the board: after WiFi connects you'll see the city name, a big colored number, and a word like &ldquo;Good&rdquo; or &ldquo;Moderate&rdquo;.</li>
+    </ol>
+    <p>The number's color follows the standard AQI scale:</p>
+    <div class="aqi-scale">
+      <span class="chip" style="background:var(--aqi-good)">0–50 Good</span>
+      <span class="chip" style="background:var(--aqi-mod);color:#3B3000">51–100 Moderate</span>
+      <span class="chip" style="background:var(--aqi-usg)">101–150 Unhealthy for some</span>
+      <span class="chip" style="background:var(--aqi-bad)">151–200 Unhealthy</span>
+      <span class="chip" style="background:var(--aqi-vbad)">200+ Very Unhealthy</span>
+    </div>
+    <div class="callout"><strong>Upload fails with &ldquo;Failed to connect&rdquo;?</strong> Hold the <strong>BOOT</strong> button on the board, tap <strong>RST</strong>, release <strong>BOOT</strong>, then click Upload again.</div>
+    <div class="callout info"><strong>If macOS asks</strong> to allow &ldquo;python3&rdquo; or the IDE to access the network or device — click <strong>Allow</strong>.</div>
+  </section>
+
+  <details id="fix">
+    <summary>Troubleshooting cheat-sheet</summary>
+    <div class="inner">
+      <table>
+        <tr><th>What you see</th><th>What it means</th><th>Fix</th></tr>
+        <tr><td><code>undefined reference to setup()</code></td><td>The main sketch doesn't contain <code>setup()</code>/<code>loop()</code></td><td>Make sure the FULL code is pasted into the main sketch tab</td></tr>
+        <tr><td><code>redefinition of 'class LGFX'</code></td><td>The code is pasted twice, or an extra tab exists</td><td>Keep the code in ONE tab only; delete extra tabs</td></tr>
+        <tr><td><code>LovyanGFX.hpp: No such file</code></td><td>Library not installed</td><td>Step 3</td></tr>
+        <tr><td>Board not in the Tools → Board list</td><td>ESP32 package not installed</td><td>Step 2</td></tr>
+        <tr><td>No port in Tools → Port</td><td>Bad cable or missing driver</td><td>Try another cable; CH34x driver</td></tr>
+        <tr><td>Screen stays black after upload</td><td>Wrong board settings</td><td>Re-check the Step 4 table, re-upload</td></tr>
+        <tr><td>&ldquo;Connecting to WiFi...&rdquo; forever</td><td>Wrong WiFi name/password, or 5 GHz-only network</td><td>Fix credentials; ESP32 needs 2.4 GHz</td></tr>
+        <tr><td>Number shows <code>--</code> and &ldquo;no data&rdquo;</td><td>Internet request failed</td><td>Check the WiFi has internet; wait for next refresh</td></tr>
+      </table>
+    </div>
+  </details>
+
+  <details>
+    <summary>Ideas to try after it works</summary>
+    <div class="inner">
+      <ul class="plain">
+        <li>Change <code>CITY</code>, <code>LATITUDE</code>, <code>LONGITUDE</code> to your hometown.</li>
+        <li>Set <code>REFRESH_MINUTES</code> to <code>1</code> and watch it update.</li>
+        <li>In <code>aqiWord()</code>, translate the words into your language.</li>
+        <li>In <code>drawScreen()</code>, change <code>TFT_CYAN</code> to <code>TFT_PINK</code> (or TFT_WHITE, TFT_GOLD, TFT_SKYBLUE…).</li>
+        <li><strong>Challenge:</strong> show TWO cities side by side!</li>
+      </ul>
+    </div>
+  </details>
+
+  <details id="code" open>
+    <summary>The full AirDemo code</summary>
+    <div class="inner">
+      <div class="codebox">
+        <button class="copy-btn" onclick="copyCode(this)">Copy code</button>
+<pre id="fullcode">/*
+ * AirDemo -- the simplest air quality display (ONE file version)
+ * Shows the live AQI of ONE city on the CrowPanel Advance 3.5".
+ * Steps: 1) turn on screen  2) connect WiFi  3) ask the internet  4) draw it
+ */
+#define LGFX_USE_V1
+#include &lt;LovyanGFX.hpp&gt;
+#include &lt;WiFi.h&gt;
+#include &lt;WiFiClientSecure.h&gt;
+#include &lt;HTTPClient.h&gt;
+#include &lt;ArduinoJson.h&gt;
+
+// ============ EDIT THESE 5 LINES ============
+const char* WIFI_SSID = "";
+const char* WIFI_PASS = "";
+const char* CITY = "Yerevan";
+float LATITUDE = 40.18, LONGITUDE = 44.51;
+const int REFRESH_MINUTES = 10;
+// ============================================
+
+// ---------- screen driver (nothing to edit below) ----------
+class LGFX : public lgfx::LGFX_Device {
+  lgfx::Panel_ILI9488 _p;
+  lgfx::Bus_SPI _b;
+public:
+  LGFX() {
+    {
+      auto c = _b.config();
+      c.spi_host = SPI2_HOST;
+      c.spi_mode = 0;
+      c.freq_write = 40000000;
+      c.freq_read = 16000000;
+      c.spi_3wire = false;
+      c.use_lock = true;
+      c.dma_channel = SPI_DMA_CH_AUTO;
+      c.pin_sclk = 42;
+      c.pin_mosi = 39;
+      c.pin_miso = -1;
+      c.pin_dc = 41;
+      _b.config(c);
+      _p.setBus(&amp;_b);
+    }
+    {
+      auto c = _p.config();
+      c.pin_cs = 40;
+      c.pin_rst = 2;
+      c.pin_busy = -1;
+      c.memory_width = 320;
+      c.memory_height = 480;
+      c.panel_width = 320;
+      c.panel_height = 480;
+      c.offset_rotation = 3;   // landscape: 480 wide x 320 tall
+      c.dummy_read_pixel = 8;
+      c.dummy_read_bits = 1;
+      c.readable = false;
+      c.invert = true;
+      c.rgb_order = false;
+      c.dlen_16bit = false;
+      c.bus_shared = true;
+      _p.config(c);
+    }
+    setPanel(&amp;_p);
+  }
+};
+LGFX gfx;
+
+void initDisplay() {
+  pinMode(38, OUTPUT);     // pin 38 = backlight
+  digitalWrite(38, HIGH);  // turn backlight on
+  gfx.init();
+  gfx.fillScreen(TFT_BLACK);
+}
+
+// ---------- the actual lesson ----------
+
+// Ask the Open-Meteo website: "what is the air quality at this spot?"
+int fetchAqi() {
+  String url = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude="
+               + String(LATITUDE, 4) + "&amp;longitude=" + String(LONGITUDE, 4) + "&amp;current=us_aqi";
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  http.begin(client, url);
+  int aqi = -1;                      // -1 means "no answer"
+  if (http.GET() == HTTP_CODE_OK) {  // did the website answer OK?
+    JsonDocument doc;
+    deserializeJson(doc, http.getString());
+    aqi = doc["current"]["us_aqi"] | -1;
+  }
+  http.end();
+  return aqi;
+}
+
+// Pick a color and a word for the AQI number
+uint32_t aqiColor(int a) {
+  if (a &lt; 0) return TFT_DARKGREY;
+  if (a &lt;= 50) return TFT_GREEN;
+  if (a &lt;= 100) return TFT_YELLOW;
+  if (a &lt;= 150) return TFT_ORANGE;
+  if (a &lt;= 200) return TFT_RED;
+  return TFT_PURPLE;
+}
+const char* aqiWord(int a) {
+  if (a &lt; 0) return "no data";
+  if (a &lt;= 50) return "Good";
+  if (a &lt;= 100) return "Moderate";
+  if (a &lt;= 150) return "Unhealthy for some";
+  if (a &lt;= 200) return "Unhealthy";
+  return "Very Unhealthy";
+}
+
+// Draw everything on the screen
+void drawScreen(int aqi) {
+  gfx.fillScreen(TFT_BLACK);
+  gfx.setTextDatum(middle_center);  // center text on x,y
+  gfx.setTextSize(3);
+  gfx.setTextColor(TFT_CYAN);
+  gfx.drawString(CITY, 240, 50);    // city name at top
+  gfx.setTextSize(10);
+  gfx.setTextColor(aqiColor(aqi));
+  gfx.drawString(aqi &lt; 0 ? "--" : String(aqi), 240, 160);  // BIG number
+  gfx.setTextSize(3);
+  gfx.drawString(aqiWord(aqi), 240, 270);  // word at bottom
+}
+
+void setup() {
+  initDisplay();
+  gfx.setTextSize(2);
+  gfx.setTextColor(TFT_WHITE);
+  gfx.drawString("Connecting to WiFi...", 120, 20);
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  while (WiFi.status() != WL_CONNECTED) delay(300);  // wait for WiFi
+}
+
+void loop() {
+  drawScreen(fetchAqi());            // get the AQI and show it
+  delay(REFRESH_MINUTES * 60000UL);  // sleep, then do it again
+}</pre>
+      </div>
+    </div>
+  </details>
+
+</main>
+
+<footer>
+  AirDemo — a teaching project for the CrowPanel Advance 3.5&quot; (ESP32-S3). Air quality data from Open-Meteo.
+</footer>
+
+<script>
+  // hero screen cycles through the AQI scale (skipped if the visitor prefers reduced motion)
+  (function(){
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var states = [
+      {n:42,  w:'Good',               c:'var(--aqi-good)'},
+      {n:78,  w:'Moderate',           c:'var(--aqi-mod)'},
+      {n:132, w:'Unhealthy for some', c:'var(--aqi-usg)'},
+      {n:171, w:'Unhealthy',          c:'var(--aqi-bad)'},
+      {n:245, w:'Very Unhealthy',     c:'var(--aqi-vbad)'}
+    ];
+    var i = 0, num = document.getElementById('demoAqi'), word = document.getElementById('demoWord');
+    setInterval(function(){
+      i = (i + 1) % states.length;
+      num.textContent = states[i].n;  num.style.color = states[i].c;
+      word.textContent = states[i].w; word.style.color = states[i].c;
+    }, 2600);
+  })();
+
+  function copyCode(btn){
+    var text = document.getElementById('fullcode').innerText;
+    navigator.clipboard.writeText(text).then(function(){
+      btn.textContent = 'Copied!';
+      setTimeout(function(){ btn.textContent = 'Copy code'; }, 1800);
+    }, function(){
+      btn.textContent = 'Select + copy manually';
+    });
+  }
+</script>
+</body>
+</html>
